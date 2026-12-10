@@ -81,3 +81,12 @@ is a separate step: fill in the listing in App Store Connect and press **Submit 
   for a specific organization"). If that happens, ask for **Unlisted App Distribution**
   (https://developer.apple.com/support/unlisted-app-distribution/): same App Store, found
   only through a link.
+
+## Public TestFlight link (workflow "iOS TestFlight public link")
+`codemagic.yaml` workflow `ios-testflight-public` builds a fresh `.ipa`, fills TestFlight's test
+information (contact and demo account copied from the App Store version's App Review
+information), uploads the build, adds it to the external group **Public testers**, submits it for
+**Beta App Review** (TestFlight only, separate from App Store review) and turns on the group's
+public link. The link is printed at the end of the build log, saved as the artifact
+`testflight-link.txt`, and shown in App Store Connect › TestFlight › Public testers. Testers can
+join once Apple approves the build (usually within a day). Start it by hand from Codemagic.
