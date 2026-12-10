@@ -64,6 +64,73 @@ workflows:
         submit_to_testflight: true
         submit_to_app_store: false
 
+  # Builds a fresh .ipa, uploads it to TestFlight, adds it to the external group "Public testers",
+  # submits it for Beta App Review (TestFlight only) and turns on the group's public link, which is
+  # printed at the end of the log and saved as the artifact testflight-link.txt. It never touches
+  # the App Store version or its App Review submission. Runs on pushes to the branch below, or by hand.
+  ios-testflight-public:
+    name: iOS TestFlight public link
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    working_directory: mobile
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: claude/project-thread-vqdwmb
+          include: true
+      cancel_previous_builds: true
+    integrations:
+      app_store_connect: Raya App Store Connect
+    environment:
+      flutter: 3.47.6
+      xcode: latest
+      groups:
+        - code-signing
+      vars:
+        API_BASE_URL: https://raya.34.35.174.159.nip.io/api/v1
+        BUNDLE_ID: com.raya.attendance
+        APP_STORE_APP_ID: "6827759947"
+        BETA_GROUP: Public testers
+    scripts:
+      - name: Packages
+        script: flutter pub get
+      - name: Tests (no release from failing code)
+        script: flutter test
+      - name: TestFlight test information and external group
+        script: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install --quiet pyjwt cryptography requests
+          /tmp/venv/bin/python store/testflight_public_link.py prepare "$APP_STORE_APP_ID" "$BETA_GROUP"
+      - name: Keychain for signing
+        script: keychain initialize
+      - name: Certificate and App Store profile from Apple
+        script: app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+      - name: Certificate into the keychain
+        script: keychain add-certificates
+      - name: Signing profiles into the Xcode project
+        script: xcode-project use-profiles
+      - name: Build the signed .ipa
+        script: |
+          flutter build ipa --release \
+            --build-number=$BUILD_NUMBER \
+            --dart-define=API_BASE_URL=$API_BASE_URL \
+            --export-options-plist=/Users/builder/export_options.plist
+          ls build/ios/ipa/*.ipa
+      - name: Upload, add to the public group, submit for Beta App Review
+        script: |
+          app-store-connect publish \
+            --path build/ios/ipa/*.ipa \
+            --testflight \
+            --beta-group "$BETA_GROUP" \
+            --whats-new "Log in with your employee ID and password, allow location while using the app, then try Check in, Check out and My attendance." \
+            --max-build-processing-wait 60
+      - name: Public link
+        script: /tmp/venv/bin/python store/testflight_public_link.py link "$APP_STORE_APP_ID" "$BETA_GROUP"
+    artifacts:
+      - /Users/builder/clone/mobile/build/ios/ipa/*.ipa
+      - /Users/builder/clone/mobile/testflight-link.txt
+
   # Uploads the App Store screenshots (mobile/store/out/ios/1290x2796, iPhone 6.9" slot) to the
   # version being prepared in App Store Connect. Started by hand; changes only the screenshots and
   # never submits anything for review.
